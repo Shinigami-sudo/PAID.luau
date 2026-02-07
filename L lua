@@ -87,36 +87,27 @@ createToggleIcon()
 -- Draggable helper
 local function makeDraggable(hitArea, target)
     local dragging = false
-    local dragStart, startPos, lastInput
-
-    local function update(input)
-        local delta = input.Position - dragStart
-        local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        TweenService:Create(target, TweenInfo.new(0.15), {Position = newPos}):Play()
-    end
+    local dragStart, startPos
 
     hitArea.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
             startPos = target.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
-        end
-    end)
-
-    hitArea.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            lastInput = input
         end
     end)
 
     UserInputService.InputChanged:Connect(function(input)
-        if input == lastInput and dragging then
-            update(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            TweenService:Create(target, TweenInfo.new(0.15), {Position = newPos}):Play()
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
         end
     end)
 end
@@ -1114,4 +1105,7 @@ function Update:Window(patchText)
             return api
         end
 
-        --
+        -- Folder
+        function pageApi.Folder(_, folderTitle)
+            local wrap = Instance.new("Frame")
+            wrap.
