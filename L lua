@@ -1,6 +1,5 @@
 local Update = {}
 
--- Theme setup (safe defaults)
 local function applyTheme()
     local theme = _G.Theme
     if theme == 'Red' then
@@ -37,14 +36,12 @@ local function applyTheme()
 end
 applyTheme()
 
--- Services
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 
--- Small floating toggle icon (top-left)
 local function createToggleIcon()
     if CoreGui:FindFirstChild("RELZHUB_TOGGLE") then
         CoreGui.RELZHUB_TOGGLE:Destroy()
@@ -84,40 +81,43 @@ local function createToggleIcon()
 end
 createToggleIcon()
 
--- Draggable helper (FIXED - No input.Changed)
 local function makeDraggable(hitArea, target)
     local dragging = false
-    local dragStart = Vector2.new(0, 0)
-    local startPos = UDim2.new(0, 0, 0, 0)
+    local dragStart, startPos, lastInput
+
+    local function update(input)
+        local delta = input.Position - dragStart
+        local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        target.Position = newPos
+    end
 
     hitArea.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
             startPos = target.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
         end
     end)
 
-    hitArea.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
+    hitArea.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            lastInput = input
         end
     end)
 
     UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            if dragStart then
-                local delta = input.Position - dragStart
-                local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-                target.Position = newPos
-            end
+        if input == lastInput and dragging then
+            update(input)
         end
     end)
 end
 
--- Main factory
 function Update:Window(patchText)
-    -- cleanup any previous GUIs
     if CoreGui:FindFirstChild("RELZHUB") then CoreGui.RELZHUB:Destroy() end
     if CoreGui:FindFirstChild("RELZHUB_ALERT") then CoreGui.RELZHUB_ALERT:Destroy() end
 
@@ -131,7 +131,6 @@ function Update:Window(patchText)
     hubGui.Parent = CoreGui
     hubGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 
-    -- main window with rounded corners
     local main = Instance.new("Frame")
     main.Name = "Main"
     main.Parent = hubGui
@@ -151,7 +150,6 @@ function Update:Window(patchText)
     mainStroke.Thickness = 1
     mainStroke.Parent = main
 
-    -- resize grip
     local resizeGrip = Instance.new("Frame")
     resizeGrip.Name = "DragButton"
     resizeGrip.Parent = main
@@ -165,14 +163,12 @@ function Update:Window(patchText)
     gripCorner.CornerRadius = UDim.new(0, 99)
     gripCorner.Parent = resizeGrip
 
-    -- top bar & title
     local topBar = Instance.new("Frame")
     topBar.Name = "Top"
     topBar.Parent = main
     topBar.BackgroundTransparency = 1
     topBar.Size = UDim2.new(1, 0, 0, 40)
 
-    -- Circular background image for title
     local titleBg = Instance.new("ImageLabel")
     titleBg.Name = "TitleBg"
     titleBg.Parent = topBar
@@ -201,7 +197,6 @@ function Update:Window(patchText)
     local titleSize = TextService:GetTextSize(title.Text, title.TextSize, title.Font, Vector2.new(1e6, 1e6))
     title.Size = UDim2.new(0, titleSize.X, 0, 25)
 
-    -- Circular close/open button with image only
     local hideBtn = Instance.new("ImageButton")
     hideBtn.Name = "Hide"
     hideBtn.Parent = topBar
@@ -216,12 +211,11 @@ function Update:Window(patchText)
     hideCorner.CornerRadius = UDim.new(0, 99)
     hideCorner.Parent = hideBtn
 
-    -- Variables for hide/show animation
     local isHidden = false
-    
+
     hideBtn.MouseButton1Click:Connect(function()
         isHidden = not isHidden
-        
+
         if isHidden then
             TweenService:Create(main, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
                 Size = UDim2.fromOffset(1, 1)
@@ -237,7 +231,6 @@ function Update:Window(patchText)
         end
     end)
 
-    -- left tabs with width 110
     local leftTabFrame = Instance.new("Frame")
     leftTabFrame.Name = "Tab"
     leftTabFrame.Parent = main
@@ -265,7 +258,6 @@ function Update:Window(patchText)
     local leftPadding = Instance.new("UIPadding")
     leftPadding.Parent = leftScroll
 
-    -- right pages
     local rightPageFrame = Instance.new("Frame")
     rightPageFrame.Name = "Page"
     rightPageFrame.Parent = main
@@ -300,10 +292,8 @@ function Update:Window(patchText)
     uiPageLayout.ScrollWheelInputEnabled = false
     uiPageLayout.TouchInputEnabled = false
 
-    -- make draggable
     makeDraggable(topBar, main)
 
-    -- Toggle visibility with Insert
     UserInputService.InputBegan:Connect(function(input)
         if input.KeyCode == Enum.KeyCode.Insert then
             isHidden = not isHidden
@@ -323,7 +313,6 @@ function Update:Window(patchText)
         end
     end)
 
-    -- resize logic
     local resizing = false
     resizeGrip.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -343,7 +332,6 @@ function Update:Window(patchText)
         end
     end)
 
-    -- keep canvas sizes updated
     RunService.Stepped:Connect(function()
         pcall(function()
             for _, p in pairs(pageFolder:GetChildren()) do
@@ -358,10 +346,8 @@ function Update:Window(patchText)
         end)
     end)
 
-    -- returned library
     local library = {}
 
-    -- Alert helper
     function library:Alert(message)
         if CoreGui:FindFirstChild("RELZHUB_ALERT") then
             local af = CoreGui.RELZHUB_ALERT
@@ -424,7 +410,6 @@ function Update:Window(patchText)
         end
     end
 
-    -- Tab factory
     function library:Tab(tabName, tabIcon)
         local tabButton = Instance.new("TextButton")
         tabButton.Parent = leftScroll
