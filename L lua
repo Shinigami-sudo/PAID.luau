@@ -84,10 +84,11 @@ local function createToggleIcon()
 end
 createToggleIcon()
 
--- Draggable helper
+-- Draggable helper (FIXED - No input.Changed)
 local function makeDraggable(hitArea, target)
     local dragging = false
-    local dragStart, startPos
+    local dragStart = Vector2.new(0, 0)
+    local startPos = UDim2.new(0, 0, 0, 0)
 
     hitArea.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -97,17 +98,19 @@ local function makeDraggable(hitArea, target)
         end
     end)
 
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-            TweenService:Create(target, TweenInfo.new(0.15), {Position = newPos}):Play()
+    hitArea.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
         end
     end)
 
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            if dragStart then
+                local delta = input.Position - dragStart
+                local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                target.Position = newPos
+            end
         end
     end)
 end
@@ -220,7 +223,6 @@ function Update:Window(patchText)
         isHidden = not isHidden
         
         if isHidden then
-            -- Hide animation: scale down to tiny
             TweenService:Create(main, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
                 Size = UDim2.fromOffset(1, 1)
             }):Play()
@@ -228,7 +230,6 @@ function Update:Window(patchText)
                 hubGui.Enabled = false
             end)
         else
-            -- Show animation: scale up to full size
             hubGui.Enabled = true
             TweenService:Create(main, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                 Size = UDim2.fromOffset(460, 290)
@@ -393,7 +394,7 @@ function Update:Window(patchText)
             title.Position = UDim2.new(0, 55, 0, 14)
             title.Size = UDim2.new(0, 10, 0, 20)
             title.Font = Enum.Font.GothamBold
-            title.Text = 'Relz Hub'
+            title.Text = 'Lunora Hub'
             title.TextColor3 = Color3.fromRGB(255, 255, 255)
             title.TextSize = 16
             title.TextXAlignment = Enum.TextXAlignment.Left
@@ -487,7 +488,6 @@ function Update:Window(patchText)
         pageListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
         tabButton.MouseButton1Click:Connect(function()
-            -- reset visuals on other tabs
             for _, child in pairs(leftScroll:GetChildren()) do
                 if child:IsA("TextButton") then
                     TweenService:Create(child, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
@@ -500,7 +500,6 @@ function Update:Window(patchText)
                 end
             end
 
-            -- highlight this tab
             TweenService:Create(tabButton, TweenInfo.new(0.3), {BackgroundTransparency = 0.8}):Play()
             TweenService:Create(selectedBar, TweenInfo.new(0.3), {Size = UDim2.new(0, 3, 0, 15)}):Play()
             TweenService:Create(iconLabel, TweenInfo.new(0.3), {ImageTransparency = 0}):Play()
@@ -510,7 +509,6 @@ function Update:Window(patchText)
             if pl then pl:JumpTo(page) end
         end)
 
-        -- select first tab by default if none
         if #pageFolder:GetChildren() == 0 then
             TweenService:Create(tabButton, TweenInfo.new(0.3), {BackgroundTransparency = 0.8}):Play()
             TweenService:Create(selectedBar, TweenInfo.new(0.2), {Size = UDim2.new(0, 3, 0, 15)}):Play()
@@ -522,10 +520,8 @@ function Update:Window(patchText)
             end)
         end
 
-        -- Page API
         local pageApi = {}
 
-        -- Button
         function pageApi.Button(_, text, callback)
             local frame = Instance.new("Frame")
             frame.Name = "Button"
@@ -576,7 +572,6 @@ function Update:Window(patchText)
             end)
         end
 
-        -- Toggle
         function pageApi.Toggle(_, text, defaultValue, description, callback)
             local state = defaultValue and true or false
 
@@ -675,191 +670,6 @@ function Update:Window(patchText)
             pcall(function() if callback then callback(state) end end)
         end
 
-        -- Dropdown
-        function pageApi.Dropdown(_, titleText, items, defaultText, onSelect)
-            local isOpen = false
-            items = items or {}
-            local selected = defaultText or "Select Items"
-            local collapsedHeight = 40
-
-            local frame = Instance.new("Frame")
-            frame.Parent = page
-            frame.Name = "Dropdown"
-            frame.BackgroundColor3 = _G.Primary
-            frame.BackgroundTransparency = 0.8
-            frame.Size = UDim2.new(1, 0, 0, collapsedHeight)
-            local frameCorner = Instance.new("UICorner"); frameCorner.Parent = frame; frameCorner.CornerRadius = UDim.new(0, 8)
-
-            local label = Instance.new("TextLabel")
-            label.Parent = frame
-            label.Name = "DropTitle"
-            label.BackgroundTransparency = 1
-            label.Size = UDim2.new(1, 0, 0, 30)
-            label.Font = Enum.Font.GothamSemibold
-            label.Text = titleText or ""
-            label.TextColor3 = Color3.fromRGB(245, 245, 245)
-            label.TextSize = 13
-            label.TextXAlignment = Enum.TextXAlignment.Left
-            label.Position = UDim2.new(0, 15, 0, 5)
-
-            local selectBtn = Instance.new("TextButton")
-            selectBtn.Parent = frame
-            selectBtn.Name = "SelectItems"
-            selectBtn.BackgroundColor3 = _G.Dark
-            selectBtn.BackgroundTransparency = 0.1
-            selectBtn.Position = UDim2.new(1, -5, 0, 5)
-            selectBtn.Size = UDim2.new(0, 100, 0, 30)
-            selectBtn.AnchorPoint = Vector2.new(1, 0)
-            selectBtn.Font = Enum.Font.GothamMedium
-            selectBtn.TextSize = 9
-            selectBtn.ZIndex = 2
-            selectBtn.ClipsDescendants = true
-            selectBtn.TextXAlignment = Enum.TextXAlignment.Left
-            selectBtn.Text = "   " .. tostring(selected)
-            local selectCorner = Instance.new("UICorner"); selectCorner.Parent = selectBtn; selectCorner.CornerRadius = UDim.new(0, 6)
-
-            local listFrame = Instance.new("Frame")
-            listFrame.Name = "DropdownFrameScroll"
-            listFrame.Parent = frame
-            listFrame.BackgroundColor3 = _G.Dark
-            listFrame.BackgroundTransparency = 0
-            listFrame.Size = UDim2.new(1, -10, 0, 0)
-            listFrame.Position = UDim2.new(0, 5, 0, collapsedHeight)
-            listFrame.AnchorPoint = Vector2.new(0, 0)
-            listFrame.ClipsDescendants = false
-            listFrame.Visible = false
-            local lfCorner = Instance.new("UICorner"); lfCorner.Parent = listFrame; lfCorner.CornerRadius = UDim.new(0, 6)
-
-            local listScroll = Instance.new("ScrollingFrame")
-            listScroll.Name = "DropScroll"
-            listScroll.Parent = listFrame
-            listScroll.Active = true
-            listScroll.BackgroundTransparency = 1
-            listScroll.BorderSizePixel = 0
-            listScroll.Position = UDim2.new(0, 0, 0, 5)
-            listScroll.Size = UDim2.new(1, 0, 0, 80)
-            listScroll.ClipsDescendants = true
-            listScroll.ScrollBarThickness = 3
-            listScroll.ZIndex = 3
-
-            local padding = Instance.new("UIPadding"); padding.Parent = listScroll; padding.PaddingLeft = UDim.new(0, 10); padding.PaddingRight = UDim.new(0, 10)
-            local listLayout = Instance.new("UIListLayout"); listLayout.Parent = listScroll; listLayout.SortOrder = Enum.SortOrder.LayoutOrder; listLayout.Padding = UDim.new(0, 1)
-
-            local function createItemButton(itemValue)
-                local itemBtn = Instance.new("TextButton")
-                itemBtn.Name = "Item"
-                itemBtn.Parent = listScroll
-                itemBtn.BackgroundTransparency = 1
-                itemBtn.Size = UDim2.new(1, 0, 0, 30)
-                itemBtn.Font = Enum.Font.GothamSemibold
-                itemBtn.Text = tostring(itemValue)
-                itemBtn.TextColor3 = Color3.fromRGB(245, 245, 245)
-                itemBtn.TextSize = 11
-                itemBtn.TextTransparency = 0.5
-                itemBtn.TextXAlignment = Enum.TextXAlignment.Left
-                itemBtn.ZIndex = 4
-
-                local itemPad = Instance.new("UIPadding"); itemPad.Parent = itemBtn; itemPad.PaddingLeft = UDim.new(0, 8)
-                local itemCorner = Instance.new("UICorner"); itemCorner.Parent = itemBtn; itemCorner.CornerRadius = UDim.new(0, 6)
-
-                local selIndicator = Instance.new("Frame")
-                selIndicator.Name = "SelectedItems"
-                selIndicator.Parent = itemBtn
-                selIndicator.BackgroundColor3 = _G.Primary
-                selIndicator.BackgroundTransparency = 1
-                selIndicator.Size = UDim2.new(0, 3, 0.4, 0)
-                selIndicator.Position = UDim2.new(0, -8, 0.5, 0)
-                selIndicator.AnchorPoint = Vector2.new(0, 0.5)
-                selIndicator.ZIndex = 4
-                local selCorner = Instance.new("UICorner"); selCorner.Parent = selIndicator; selCorner.CornerRadius = UDim.new(0, 6)
-
-                itemBtn.MouseEnter:Connect(function()
-                    TweenService:Create(itemBtn, TweenInfo.new(0.12), {TextTransparency = 0}):Play()
-                    TweenService:Create(itemBtn, TweenInfo.new(0.12), {BackgroundTransparency = 0.85}):Play()
-                    TweenService:Create(selIndicator, TweenInfo.new(0.12), {BackgroundTransparency = 0}):Play()
-                end)
-                itemBtn.MouseLeave:Connect(function()
-                    TweenService:Create(itemBtn, TweenInfo.new(0.12), {TextTransparency = 0.2}):Play()
-                    TweenService:Create(itemBtn, TweenInfo.new(0.12), {BackgroundTransparency = 1}):Play()
-                    TweenService:Create(selIndicator, TweenInfo.new(0.12), {BackgroundTransparency = 1}):Play()
-                end)
-                itemBtn.MouseButton1Click:Connect(function()
-                    selected = itemBtn.Text
-                    selectBtn.Text = "   " .. itemBtn.Text
-                    isOpen = false
-
-                    local targetFrameSize = UDim2.new(1, 0, 0, collapsedHeight)
-                    TweenService:Create(listFrame, TweenInfo.new(0.18), {Size = UDim2.new(1, -10, 0, 0)}):Play()
-                    TweenService:Create(frame, TweenInfo.new(0.18), {Size = targetFrameSize}):Play()
-                    delay(0.18, function()
-                        if listFrame and listFrame.Parent then listFrame.Visible = false end
-                    end)
-
-                    pcall(function() listScroll.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y) end)
-                    if type(onSelect) == "function" then
-                        pcall(onSelect, itemBtn.Text)
-                    end
-                end)
-
-                return itemBtn
-            end
-
-            if type(items) == "table" then
-                for _, v in ipairs(items) do
-                    createItemButton(v)
-                end
-            end
-
-            RunService.Heartbeat:Wait()
-            pcall(function() listScroll.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y) end)
-
-            selectBtn.MouseButton1Click:Connect(function()
-                if isOpen then
-                    isOpen = false
-                    local targetFrameSize = UDim2.new(1, 0, 0, collapsedHeight)
-                    TweenService:Create(listFrame, TweenInfo.new(0.18), {Size = UDim2.new(1, -10, 0, 0)}):Play()
-                    TweenService:Create(frame, TweenInfo.new(0.18), {Size = targetFrameSize}):Play()
-                    delay(0.18, function() if listFrame and listFrame.Parent then listFrame.Visible = false end end)
-                else
-                    isOpen = true
-                    listFrame.Visible = true
-
-                    RunService.Heartbeat:Wait()
-                    local contentH = listLayout.AbsoluteContentSize.Y
-                    local targetListH = math.clamp(contentH + 10, 30, 200)
-                    local targetFrameH = collapsedHeight + targetListH
-                    listScroll.Size = UDim2.new(1, 0, 0, targetListH)
-
-                    TweenService:Create(frame, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, targetFrameH)}):Play()
-                    TweenService:Create(listFrame, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, -10, 0, targetListH)}):Play()
-
-                    delay(0.06, function()
-                        pcall(function() listScroll.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y) end)
-                    end)
-                end
-            end)
-
-            return {
-                Root = frame,
-                Add = function(_, newItem)
-                    createItemButton(newItem)
-                    RunService.Heartbeat:Wait()
-                    pcall(function() listScroll.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y) end)
-                end,
-                Clear = function(_)
-                    for _, c in ipairs(listScroll:GetChildren()) do
-                        if c:IsA("TextButton") and c.Name == "Item" then c:Destroy() end
-                    end
-                    selectBtn.Text = "   Select Items"
-                    isOpen = false
-                    listFrame.Visible = false
-                    pcall(function() listScroll.CanvasSize = UDim2.new(0, 0, 0, 0) end)
-                    TweenService:Create(frame, TweenInfo.new(0.15), {Size = UDim2.new(1, 0, 0, collapsedHeight)}):Play()
-                end,
-            }
-        end
-
-        -- Slider
         function pageApi.Slider(_, labelText, minVal, maxVal, defaultVal, onChange)
             local frame = Instance.new("Frame")
             frame.Parent = page
@@ -986,7 +796,6 @@ function Update:Window(patchText)
             pcall(function() if onChange then onChange(defaultVal) end end)
         end
 
-        -- Textbox
         function pageApi.Textbox(_, labelText, _, onConfirm)
             local frame = Instance.new("Frame")
             frame.Parent = page
@@ -1031,7 +840,6 @@ function Update:Window(patchText)
             end)
         end
 
-        -- StatusBox (auto-resizing height, no scrolling)
         function pageApi.StatusBox(_, titleText, initialText, textColor)
             initialText = tostring(initialText or "")
             local container = Instance.new("Frame")
@@ -1105,7 +913,10 @@ function Update:Window(patchText)
             return api
         end
 
-        -- Folder
-        function pageApi.Folder(_, folderTitle)
-            local wrap = Instance.new("Frame")
-            wrap.
+        return pageApi
+    end
+
+    return library
+end
+
+return Update
